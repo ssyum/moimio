@@ -215,6 +215,10 @@ export const participantPortal = {
       method: 'PATCH',
       body: JSON.stringify(data),
     }, token),
+  cancelRegistration: (participantId, token) =>
+    request(`/participant-portal/registrations/${participantId}/cancel`, {
+      method: 'POST',
+    }, token),
 };
 
 // ─── Events ───

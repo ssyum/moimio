@@ -10,6 +10,7 @@ vi.mock('../services/api', () => ({
     verifyCode: vi.fn(),
     registrations: vi.fn(),
     updateRegistration: vi.fn(),
+    cancelRegistration: vi.fn(),
   },
 }));
 
@@ -31,6 +32,7 @@ const record = (id, name, overrides = {}) => ({
     start_date: '2026-11-28',
     location: 'Somewhere',
     is_archived: false,
+    registration_open: true,
     enable_group_preferences: false,
   },
   participant: {
@@ -129,5 +131,74 @@ describe('ParticipantPortalPage', () => {
       );
     });
     expect(await screen.findByText('Vegetarian')).toBeInTheDocument();
+  });
+
+  it('keeps the edit button visible but disabled while registration is closed', async () => {
+    sessionStorage.setItem('moimio_participant_token', 'participant-token');
+    participantPortal.registrations.mockResolvedValue([
+      record('one', 'First event', {
+        event: {
+          ...record('one', 'First event').event,
+          registration_open: false,
+        },
+      }),
+    ]);
+    renderPage();
+
+    const editButton = await screen.findByRole('button', { name: 'participant_portal.read_only' });
+    expect(editButton).toBeDisabled();
+    expect(editButton).toHaveAttribute(
+      'title',
+      'errors.participant_portal.registration_closed',
+    );
+    fireEvent.click(editButton);
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+  });
+
+  it('lets the participant confirm cancellation even after registration closes', async () => {
+    const initial = [record('one', 'First event', {
+      event: {
+        ...record('one', 'First event').event,
+        registration_open: false,
+      },
+    })];
+    const cancelled = [record('one', 'First event', {
+      event: initial[0].event,
+      participant: {
+        ...initial[0].participant,
+        registration_status: 'cancelled',
+      },
+    })];
+    sessionStorage.setItem('moimio_participant_token', 'participant-token');
+    participantPortal.registrations.mockResolvedValue(initial);
+    participantPortal.cancelRegistration.mockResolvedValue(cancelled);
+    renderPage();
+
+    fireEvent.click(await screen.findByRole('button', {
+      name: 'participant_portal.cancel_registration',
+    }));
+    const dialog = screen.getByRole('dialog');
+    expect(within(dialog).getByText(
+      'participant_portal.cancel_confirmation_body',
+    )).toBeInTheDocument();
+    expect(participantPortal.cancelRegistration).not.toHaveBeenCalled();
+
+    fireEvent.click(within(dialog).getByRole('button', {
+      name: 'participant_portal.confirm_cancel',
+    }));
+
+    await waitFor(() => {
+      expect(participantPortal.cancelRegistration).toHaveBeenCalledWith(
+        'one',
+        'participant-token',
+      );
+    });
+    expect(await screen.findByText('participant_portal.cancelled_notice')).toBeInTheDocument();
+    expect(screen.queryByRole('button', {
+      name: 'participant_portal.cancel_registration',
+    })).not.toBeInTheDocument();
+    expect(screen.getByRole('button', {
+      name: 'participant_portal.read_only',
+    })).toBeDisabled();
   });
 });

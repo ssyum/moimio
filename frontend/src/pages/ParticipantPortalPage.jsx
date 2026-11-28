@@ -51,9 +51,14 @@ function RegistrationCard({ record, token, onSaved, t, lang }) {
   const [editing, setEditing] = useState(false);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
+  const [confirmingCancellation, setConfirmingCancellation] = useState(false);
+  const [cancelling, setCancelling] = useState(false);
+  const [cancellationError, setCancellationError] = useState('');
   const event = record.event;
   const participant = record.participant;
   const statusKey = `status.${participant.registration_status}`;
+  const isCancelled = participant.registration_status === 'cancelled';
+  const canEdit = !event.is_archived && event.registration_open && !isCancelled;
   const optionalFields = OPTIONAL_FIELDS.filter(
     (key) => record.field_configs[key] || participant[key] !== null,
   );
@@ -73,11 +78,14 @@ function RegistrationCard({ record, token, onSaved, t, lang }) {
         </div>
         <button
           type="button"
-          disabled={event.is_archived}
+          disabled={!canEdit}
+          title={!canEdit && !event.is_archived
+            ? t('errors.participant_portal.registration_closed')
+            : undefined}
           onClick={() => { setError(''); setEditing(true); }}
           className="shrink-0 rounded-card bg-steel-blue px-4 py-2 text-sm font-semibold text-white disabled:opacity-50"
         >
-          {event.is_archived ? t('participant_portal.read_only') : t('common.edit')}
+          {canEdit ? t('common.edit') : t('participant_portal.read_only')}
         </button>
       </div>
 
@@ -124,6 +132,29 @@ function RegistrationCard({ record, token, onSaved, t, lang }) {
           ) : <p className="text-sm" style={{ color: 'var(--text-subtle)' }}>—</p>}
         </section>
       )}
+
+      <section className="border-t pt-4" style={{ borderColor: 'var(--card-border)' }}>
+        {isCancelled ? (
+          <p role="status" className="text-sm font-semibold" style={{ color: 'var(--text-muted)' }}>
+            {t('participant_portal.cancelled_notice')}
+          </p>
+        ) : event.is_archived ? (
+          <p className="text-sm" style={{ color: 'var(--text-muted)' }}>
+            {t('participant_portal.read_only')}
+          </p>
+        ) : (
+          <button
+            type="button"
+            onClick={() => {
+              setCancellationError('');
+              setConfirmingCancellation(true);
+            }}
+            className="rounded-card bg-red-700 px-4 py-2 text-sm font-semibold text-white hover:bg-red-800"
+          >
+            {t('participant_portal.cancel_registration')}
+          </button>
+        )}
+      </section>
 
       {editing && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4">
@@ -251,6 +282,69 @@ function RegistrationCard({ record, token, onSaved, t, lang }) {
               </button>
             </div>
           </form>
+        </div>
+      )}
+
+      {confirmingCancellation && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4">
+          <section
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby={`participant-cancel-${record.id}`}
+            className="card-surface-solid w-full max-w-md rounded-card p-5"
+          >
+            <h3
+              id={`participant-cancel-${record.id}`}
+              className="font-heading text-lg font-bold"
+              style={{ color: 'var(--text-primary)' }}
+            >
+              {t('participant_portal.cancel_confirmation_title')}
+            </h3>
+            <p className="mt-2 text-sm" style={{ color: 'var(--text-muted)' }}>
+              {t('participant_portal.cancel_confirmation_body')}
+            </p>
+            {cancellationError && (
+              <p role="alert" className="mt-3 text-sm text-alert">{cancellationError}</p>
+            )}
+            <div className="mt-5 flex justify-end gap-2">
+              <button
+                type="button"
+                disabled={cancelling}
+                onClick={() => setConfirmingCancellation(false)}
+                className="rounded-card px-4 py-2 text-sm disabled:opacity-50"
+              >
+                {t('common.cancel')}
+              </button>
+              <button
+                type="button"
+                disabled={cancelling}
+                onClick={async () => {
+                  if (cancelling) return;
+                  setCancelling(true);
+                  setCancellationError('');
+                  try {
+                    const updated = await participantPortal.cancelRegistration(
+                      record.id,
+                      token,
+                    );
+                    onSaved(updated);
+                    setConfirmingCancellation(false);
+                  } catch (cancelError) {
+                    setCancellationError(
+                      cancelError.i18nKey
+                        ? t(cancelError.i18nKey)
+                        : t('participant_portal.cancel_error'),
+                    );
+                  } finally {
+                    setCancelling(false);
+                  }
+                }}
+                className="rounded-card bg-red-700 px-4 py-2 text-sm font-semibold text-white disabled:opacity-50"
+              >
+                {cancelling ? t('common.loading') : t('participant_portal.confirm_cancel')}
+              </button>
+            </div>
+          </section>
         </div>
       )}
     </article>

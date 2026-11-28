@@ -20,9 +20,9 @@ from app.core.logging import get_logger
 from app.core.rate_limit import SlidingWindowLimiter, client_ip
 from app.core.security import create_access_token, decode_token
 from app.models.custom_field import CustomFieldDefinition
-from app.models.event import Event
+from app.models.event import Event, EventStatus
 from app.models.event_field_config import EventFieldConfig
-from app.models.participant import Participant
+from app.models.participant import Participant, RegistrationStatus
 from app.models.participant_login_code import ParticipantLoginCode
 from app.models.preference_request import ParticipantPreferenceRequest
 from app.schemas.participant import (
@@ -32,6 +32,8 @@ from app.schemas.participant import (
     ParticipantUpdate,
 )
 from app.services.field_conditions import format_errors, load_defs, person_of, reference_date
+from app.services.allocation_service import unassign_all_for_participant
+from app.services.participant_events import publish_participant_board_change
 from app.services.participant_service import update_participant
 
 logger = get_logger(__name__)
@@ -270,6 +272,7 @@ async def _registration_data(db: AsyncSession, email: str) -> list[dict]:
                 "start_date": event.start_date,
                 "location": event.location,
                 "is_archived": event.is_archived,
+                "registration_open": event.status == EventStatus.OPEN,
                 "enable_group_preferences": bool(
                     (event.settings or {}).get("enable_group_preferences")
                 ),
@@ -333,6 +336,11 @@ async def update_my_registration(
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,
             detail={"key": "errors.participant_portal.event_read_only"},
+        )
+    if event.status != EventStatus.OPEN:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail={"key": "errors.participant_portal.registration_closed"},
         )
 
     changes = data.model_dump(exclude_unset=True)
@@ -502,3 +510,59 @@ async def update_my_registration(
         participant_id=str(participant.id),
     )
     return (await _registration_data(db, email))
+
+
+@router.post("/registrations/{participant_id}/cancel")
+async def cancel_my_registration(
+    participant_id: uuid.UUID,
+    email: str = Depends(get_participant_email),
+    db: AsyncSession = Depends(get_db),
+):
+    participant = await db.scalar(
+        select(Participant).where(
+            Participant.id == participant_id,
+            func.lower(func.trim(Participant.email)) == email,
+            Participant.deleted_at.is_(None),
+        )
+    )
+    if participant is None:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail={"key": "errors.participant.not_found"},
+        )
+    event = await db.get(Event, participant.event_id)
+    if event is None or event.is_archived:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail={"key": "errors.participant_portal.event_read_only"},
+        )
+
+    if participant.registration_status != RegistrationStatus.CANCELLED:
+        participant = await update_participant(
+            db,
+            participant,
+            ParticipantUpdate(
+                registration_status=RegistrationStatus.CANCELLED.value
+            ),
+        )
+        removed = await unassign_all_for_participant(
+            db,
+            participant_id=participant.id,
+        )
+        if removed:
+            logger.info(
+                "participant_portal_allocations_cleared_on_cancel",
+                participant_id=str(participant.id),
+                allocations_removed=removed,
+            )
+        await publish_participant_board_change(
+            participant.event_id,
+            "participant_changed",
+            participant_id=str(participant.id),
+        )
+        logger.info(
+            "participant_portal_registration_cancelled",
+            participant_id=str(participant.id),
+        )
+
+    return await _registration_data(db, email)
