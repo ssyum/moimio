@@ -935,7 +935,14 @@ export default function EventDetailPage() {
       {section === 'board' && <div className="pb-32 md:pb-10"><OrganiseDashboard eventId={eventId} eventName={event?.name} participantList={participantList} noteCounts={noteCounts} isAdmin={isAdmin} staffPerms={staffPerms} onDataChange={loadData} /></div>}
 
       {/* ─── REPORTS (placeholder — v50c-1) ─── */}
-      {section === 'reports' && <ReportsPage eventId={eventId} eventName={event?.name} phase={phase} />}
+      {section === 'reports' && (
+        <ReportsPage
+          eventId={eventId}
+          eventName={event?.name}
+          phase={phase}
+          participantList={participantList}
+        />
+      )}
 
       {/* ─── CHECK-IN ─── */}
       {/* v1.0-pre #12 (v0.97): pick the right view based on phase +

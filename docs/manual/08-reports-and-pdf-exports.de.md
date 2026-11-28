@@ -21,6 +21,8 @@ Die Seite hat zwei Teile:
 - **Oben: Kennzahlen-Kacheln** für Anmeldung, Zuweisung und (in der Eventphase) Check-in.
 - **Unten: Listen herunterladen**, eine Zeile pro Gruppentyp mit den Buttons **Kompakt** und **Check-in**.
 
+Der Tab **Namenskarten** erstellt Druck-PDFs aus den hochgeladenen Vorder- und Rückseiten. Lade zusätzlich eine Schriftdatei im Format TTF oder OTF hoch; sie wird in Vorschau und Druck-PDF verwendet. Die aktive Teilnehmendenliste wird in der angezeigten Reihenfolge zu Vierergruppen auf die Vorderseiten verteilt; jede Rückseite folgt direkt nach ihrer Vorderseite. Die Namensausrichtung lässt sich pro Person anpassen. Die Dateien werden im Browser verarbeitet und nicht auf dem Server gespeichert. Ausrichtungseinstellungen bleiben nur bis zum Verlassen der Ansicht erhalten.
+
 ---
 
 ## Die Kennzahlen-Kacheln

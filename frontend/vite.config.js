@@ -201,6 +201,17 @@ export default defineConfig({
           if (/[\\/]node_modules[\\/](react|react-dom|react-router|react-router-dom|scheduler)[\\/]/.test(id)) {
             return 'react-vendor'
           }
+          // PDF parsing and generation are only needed by the namecard
+          // tool, so keep them out of the shared vendor chunk.
+          if (/[\\/]node_modules[\\/]pdfjs-dist[\\/]/.test(id)) {
+            return 'pdfjs'
+          }
+          if (/[\\/]node_modules[\\/]@pdf-lib[\\/]fontkit[\\/]/.test(id)) {
+            return 'fontkit'
+          }
+          if (/[\\/]node_modules[\\/]pdf-lib[\\/]/.test(id)) {
+            return 'pdf-lib'
+          }
           // qrcode is only used in ShareFormModal. Splitting keeps
           // it out of the critical path for the dashboard / board /
           // check-in flows where it's never touched.

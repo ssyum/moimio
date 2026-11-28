@@ -21,6 +21,8 @@ The page has two parts:
 - **Top: summary tiles**, for registration, allocation and (during the Event phase) check-in.
 - **Bottom: Roster downloads**, one row per group type with **Compact** and **Sign-in** buttons.
 
+The **Namecards** tab creates print PDFs from the uploaded front and back templates. Also upload a TTF or OTF font file; it is used in both the preview and print PDF. Active participants are placed in their displayed order, four per front page, with each matching back page immediately following. Name alignment is adjustable per participant. Files are processed in the browser and are not stored on the server. Alignment settings are kept only while the view remains open.
+
 ---
 
 ## The summary tiles
