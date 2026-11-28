@@ -574,6 +574,9 @@ function RegisterForm() {
               ? t('register.success.email', { email: formData.email, event: event.name })
               : t('register.success.done', { event: event.name })}
           </p>
+          <a href="/participant" className="mt-4 inline-block text-sm font-semibold text-steel-blue hover:underline">
+            {t('participant_portal.link')}
+          </a>
         </div>
       </div>
     </div>
@@ -1411,6 +1414,11 @@ function RegisterForm() {
           )}
         </div>
 
+          <p className="text-center text-xs text-gray-400 mt-4">
+            <a href="/participant" className="hover:underline">
+              {t('participant_portal.link')}
+            </a>
+          </p>
           <p className="text-center text-xs text-gray-300 mt-2">
             {/* v1.0-pre #19: link "Powered by Moimio" footer to moimio.app
                 so anyone who's curious about the platform behind the form

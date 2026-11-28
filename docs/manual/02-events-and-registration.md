@@ -200,6 +200,12 @@ What happens next depends on your **Email confirmation** setting:
 
 If your server isn't set up to send email (SMTP) and confirmation is switched on, the emails are silently skipped and those registrations stay **pending**, because nobody can click a link they never received. Either confirm them by hand on the People page, or switch on **Include unconfirmed people** in the allocation engine settings. If someone's email went missing, the People page also has a **Resend** button that sends the registration email again.
 
+### Participant self-service
+
+The public form links to the participant portal. Participants can also open `/participant` on your Moimio site directly. They enter the email address used for registration, then enter the six-digit code sent to that address. Codes expire after 10 minutes; email delivery requires SMTP to be configured.
+
+After signing in, participants see every non-deleted registration associated with that email address, including registrations for different events. They can edit registration details, custom form answers, group code and enabled group preferences. First and last name, email address, privacy consent and registration status are read-only. Archived events are read-only as well. Signing out clears the portal session in that browser.
+
 ---
 
 ## Closing registration

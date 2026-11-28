@@ -192,6 +192,12 @@ Was danach passiert, hängt von deiner Einstellung zur **E-Mail-Bestätigung** a
 
 Wenn dein Server nicht für den E-Mail-Versand (SMTP) eingerichtet ist und die Bestätigung eingeschaltet ist, werden die E-Mails stillschweigend übersprungen, und diese Anmeldungen bleiben **ausstehend** – denn niemand kann auf einen Link klicken, den er nie bekommen hat. Bestätige sie entweder von Hand auf der Teilnehmerseite oder schalte in den Einstellungen der Zuweisungs-Engine **Unbestätigte Teilnehmer einbeziehen** ein. Wenn die E-Mail einer Person verloren gegangen ist, gibt es auf der Teilnehmerseite außerdem den Button **Erneut senden**, der die Anmelde-E-Mail noch einmal verschickt.
 
+### Teilnehmerportal zur Selbstverwaltung
+
+Das öffentliche Anmeldeformular enthält einen Link zum Teilnehmerportal. Teilnehmer können es auch direkt über `/participant` auf deiner Moimio-Seite öffnen. Sie geben die bei der Anmeldung verwendete E-Mail-Adresse ein und danach den sechsstelligen Code, der an diese Adresse gesendet wird. Der Code ist 10 Minuten gültig; der E-Mail-Versand setzt eine eingerichtete SMTP-Konfiguration voraus.
+
+Nach der Anmeldung sehen Teilnehmer alle nicht gelöschten Anmeldungen zu dieser E-Mail-Adresse, auch für verschiedene Events. Sie können Anmeldedaten, Antworten auf benutzerdefinierte Formularfelder, Gruppencode und aktivierte Gruppenwünsche bearbeiten. Vorname, Nachname, E-Mail-Adresse, Datenschutzeinwilligung und Anmeldestatus bleiben unveränderbar. Bei archivierten Events sind die Daten ebenfalls schreibgeschützt. Abmelden löscht die Portalsitzung in diesem Browser.
+
 ---
 
 ## Die Anmeldung schließen

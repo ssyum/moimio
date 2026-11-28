@@ -29,6 +29,7 @@ const ConfirmPage = lazy(() => import('./pages/ConfirmPage'));
 const ForgotPasswordPage = lazy(() => import('./pages/ForgotPasswordPage'));
 const ResetPasswordPage = lazy(() => import('./pages/ResetPasswordPage'));
 const MinorFormUploadPage = lazy(() => import('./pages/MinorFormUploadPage'));
+const ParticipantPortalPage = lazy(() => import('./pages/ParticipantPortalPage'));
 
 // Admin routes stay eager — see rationale above.
 import EventsPage from './pages/EventsPage';
@@ -130,6 +131,7 @@ function App() {
                 <Route path="/forgot-password" element={<ForgotPasswordPage />} />
                 <Route path="/reset-password" element={<ResetPasswordPage />} />
                 <Route path="/minor-form-upload/:token" element={<MinorFormUploadPage />} />
+                <Route path="/participant" element={<ParticipantPortalPage />} />
 
                 {/* Admin routes (eager) */}
                 <Route path="/admin" element={<ProtectedRoute><AdminLayout /></ProtectedRoute>}>

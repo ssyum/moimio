@@ -3,7 +3,7 @@
 import uuid
 from datetime import date, datetime
 
-from pydantic import BaseModel, EmailStr
+from pydantic import BaseModel, EmailStr, Field
 from typing import Any
 
 
@@ -39,6 +39,7 @@ class ParticipantUpdate(BaseModel):
     church_organisation: str | None = None
     message: str | None = None
     group_code: str | None = None
+    preferred_language: str | None = None
     override_group_room: bool | None = None
     registration_status: str | None = None
     # v0.85 #16: custom-field updates from the People table inline editor.
@@ -60,6 +61,39 @@ class GroupCodeUpdate(BaseModel):
 
 class CheckInRequest(BaseModel):
     checked_in: bool = True
+
+
+class ParticipantPortalCodeRequest(BaseModel):
+    email: EmailStr
+    language: str = "en"
+
+
+class ParticipantPortalCodeVerify(BaseModel):
+    email: EmailStr
+    code: str = Field(pattern=r"^\d{6}$")
+
+
+class ParticipantPortalPreference(BaseModel):
+    preferred_participant_number: int | None = Field(default=None, gt=0)
+    preferred_name: str | None = Field(default=None, max_length=255)
+    preferred_details: str | None = Field(default=None, max_length=5000)
+
+
+class ParticipantPortalUpdate(BaseModel):
+    """Fields a participant may change from their own portal."""
+    gender: str | None = None
+    date_of_birth: date | None = None
+    phone: str | None = None
+    address: str | None = None
+    country: str | None = None
+    church_organisation: str | None = None
+    message: str | None = None
+    group_code: str | None = Field(default=None, max_length=50)
+    preferred_language: str | None = None
+    custom_fields: dict[str, str | None] | None = None
+    preference_requests: list[ParticipantPortalPreference] | None = None
+
+    model_config = {"extra": "forbid"}
 
 
 class ParticipantResponse(BaseModel):
