@@ -10,11 +10,11 @@ export function setToken(token) { accessToken = token; }
 export function getToken() { return accessToken; }
 export function clearToken() { accessToken = null; }
 
-async function request(path, options = {}, token = accessToken) {
+async function request(path, options = {}) {
   const isFormData = typeof FormData !== 'undefined' && options.body instanceof FormData;
   const headers = { ...options.headers };
   if (!isFormData && !headers['Content-Type']) headers['Content-Type'] = 'application/json';
-  if (token) headers['Authorization'] = `Bearer ${token}`;
+  if (accessToken) headers['Authorization'] = `Bearer ${accessToken}`;
   // v0.70d-2b (R6): errors thrown by request() now carry .status and
   // .isNetwork so callers can distinguish HTTP error responses (bad
   // creds, 500, etc.) from true network failures (fetch rejected,
@@ -196,29 +196,6 @@ export const auth = {
   // usersApi.list (api.js line ~352) which already hits the right
   // endpoint. This shorthand is preserved for any future caller.
   listUsers: () => request('/users/'),
-};
-
-export const participantPortal = {
-  requestCode: (email, language) =>
-    request('/participant-portal/request-code', {
-      method: 'POST',
-      body: JSON.stringify({ email, language }),
-    }, null),
-  verifyCode: (email, code) =>
-    request('/participant-portal/verify-code', {
-      method: 'POST',
-      body: JSON.stringify({ email, code }),
-    }, null),
-  registrations: (token) => request('/participant-portal/registrations', {}, token),
-  updateRegistration: (participantId, data, token) =>
-    request(`/participant-portal/registrations/${participantId}`, {
-      method: 'PATCH',
-      body: JSON.stringify(data),
-    }, token),
-  cancelRegistration: (participantId, token) =>
-    request(`/participant-portal/registrations/${participantId}/cancel`, {
-      method: 'POST',
-    }, token),
 };
 
 // ─── Events ───

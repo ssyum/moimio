@@ -794,39 +794,6 @@ def send_password_reset_email(to_email: str, full_name: str, reset_url: str) -> 
     return send_email(to_email, subject, html, text)
 
 
-def send_participant_login_code_email(to_email: str, code: str, lang: str = "en") -> bool:
-    """Send a short-lived participant portal sign-in code."""
-    messages = {
-        "en": ("Your Moimio sign-in code", "Use this code to access your registration details.",
-               "This code expires in 10 minutes. If you did not request it, you can ignore this email."),
-        "de": ("Dein Moimio-Anmeldecode", "Mit diesem Code kannst du deine Anmeldedaten ansehen.",
-               "Der Code ist 10 Minuten gültig. Wenn du ihn nicht angefordert hast, kannst du diese E-Mail ignorieren."),
-        "ko": ("Moimio 로그인 코드", "이 코드를 사용해 등록 정보를 확인하세요.",
-               "코드는 10분 후 만료됩니다. 요청하지 않았다면 이 이메일을 무시하세요."),
-        "es": ("Tu código de acceso a Moimio", "Usa este código para consultar tus datos de inscripción.",
-               "El código caduca en 10 minutos. Si no lo solicitaste, puedes ignorar este correo."),
-        "pt-BR": ("Seu código de acesso ao Moimio", "Use este código para consultar seus dados de inscrição.",
-                  "O código expira em 10 minutos. Se você não o solicitou, ignore este e-mail."),
-        "fr": ("Votre code de connexion Moimio", "Utilisez ce code pour consulter vos données d’inscription.",
-               "Ce code expire dans 10 minutes. Si vous ne l’avez pas demandé, ignorez cet e-mail."),
-    }
-    L = lang if lang in messages else "en"
-    subject, intro, expiry = messages[L]
-    safe_code = _html_escape(code)
-    body = (
-        _logo()
-        + _p(_html_escape(intro))
-        + f'<p class="code-bg" style="margin: 20px 0; padding: 18px; border-radius: 8px; '
-          f'background: {_LIGHT_CODE_BG}; text-align: center; font-family: {_FONT_STACK}; '
-          f'font-size: 30px; font-weight: 700; letter-spacing: 8px; color: {_LIGHT_TEXT_PRIMARY};">'
-          f'<span class="code-value">{safe_code}</span></p>'
-        + _p(_html_escape(expiry), muted=True, size="13px")
-    )
-    html = _shell(title=subject, preheader=intro, body_html=body, lang=L)
-    text = f"{intro}\n\n{code}\n\n{expiry}\n\n— Powered by Moimio"
-    return send_email(to_email, subject, html, text)
-
-
 def render_smtp_test_email(
     event_name: str, from_name: str, reply_to: str, smtp_host: str, smtp_port: int
 ) -> tuple[str, str, str]:

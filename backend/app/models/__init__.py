@@ -3,7 +3,6 @@
 from app.models.user import User, UserRole  # noqa: F401
 from app.models.event import Event, EventStatus  # noqa: F401
 from app.models.participant import Participant, RegistrationStatus  # noqa: F401
-from app.models.participant_login_code import ParticipantLoginCode  # noqa: F401
 from app.models.event_field_config import EventFieldConfig  # noqa: F401
 from app.models.custom_field import CustomFieldDefinition, CustomFieldValue  # noqa: F401
 from app.models.note import Note  # noqa: F401
