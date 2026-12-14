@@ -17,8 +17,15 @@ These are the first automated tests for the engine. Goals:
 """
 
 import pytest
+from sqlalchemy import select
 
-from app.services.engine_service import run_engine
+from app.models.allocation import Allocation
+from app.models.custom_field import CustomFieldDefinition, CustomFieldValue
+from app.services.engine_service import (
+    commit_proposal,
+    run_engine,
+    run_teamer_age_groups,
+)
 from tests.conftest import (
     make_event,
     make_category,
@@ -52,6 +59,100 @@ async def test_empty_participants_returns_consistent_stats(db):
         assert key in stats, f"missing stats key: {key}"
     assert stats["total"] == 0
     assert stats["placed"] == 0
+
+
+@pytest.mark.anyio
+async def test_teamer_age_groups_form_gendered_cohorts_and_preserve_others(db):
+    from datetime import date
+
+    event = await make_event(db)
+    cat = await make_category(db, event.id)
+    male_units = [
+        await make_unit(db, cat.id, f"Men {i}", capacity=5, gender_restriction="male")
+        for i in range(2)
+    ]
+    female_unit = await make_unit(
+        db, cat.id, "Women", capacity=5, gender_restriction="female"
+    )
+    existing_unit = await make_unit(db, cat.id, "Existing", capacity=5)
+
+    teamer_field = CustomFieldDefinition(
+        event_id=event.id, label="Teamer", field_type="boolean"
+    )
+    db.add(teamer_field)
+    await db.flush()
+
+    async def create_person(name, gender, dob, is_teamer=False):
+        participant = await make_participant(
+            db, event.id, first_name=name, gender=gender
+        )
+        participant.date_of_birth = dob
+        db.add(CustomFieldValue(
+            participant_id=participant.id,
+            field_id=teamer_field.id,
+            value="true" if is_teamer else "false",
+        ))
+        await db.flush()
+        return participant
+
+    male_14 = [
+        await create_person(f"Boy14-{i}", "male", date(2011, 6, 2))
+        for i in range(6)
+    ]
+    male_15 = [
+        await create_person(f"Boy15-{i}", "male", date(2010, 6, 2))
+        for i in range(4)
+    ]
+    female_16 = [
+        await create_person(f"Girl16-{i}", "female", date(2009, 6, 2))
+        for i in range(2)
+    ]
+    unchanged = await create_person(
+        "Teamer", "male", date(2011, 6, 2), is_teamer=True
+    )
+    db.add(Allocation(
+        event_id=event.id,
+        participant_id=unchanged.id,
+        unit_id=existing_unit.id,
+    ))
+    await db.flush()
+
+    proposal = await run_teamer_age_groups(db, event.id, cat.id)
+
+    assert proposal["stats"]["clusters_total"] == 3
+    assert set(proposal["replace_participant_ids"]) == {
+        str(person.id) for person in male_14 + male_15 + female_16
+    }
+    assert proposal["proposed"][str(existing_unit.id)] == [str(unchanged.id)]
+    male_groups = [
+        proposal["proposed"][str(unit.id)] for unit in male_units
+    ]
+    assert sorted(map(len, male_groups)) == [5, 5]
+    male_14_ids = {str(person.id) for person in male_14}
+    male_15_ids = {str(person.id) for person in male_15}
+    assert len(set(male_groups[0]) & male_14_ids) == 5
+    assert not (set(male_groups[0]) & male_15_ids)
+    assert len(set(male_groups[1]) & male_14_ids) == 1
+    assert set(male_groups[1]) & male_15_ids == male_15_ids
+    assert proposal["proposed"][str(female_unit.id)] == [
+        str(person.id) for person in female_16
+    ]
+
+    await commit_proposal(
+        db,
+        event.id,
+        cat.id,
+        proposal["proposed"],
+        placement_reasons=proposal["placement_reasons"],
+        replace_participant_ids=set(proposal["replace_participant_ids"]),
+    )
+    allocations = (await db.execute(
+        select(Allocation).where(Allocation.event_id == event.id)
+    )).scalars().all()
+    assert {
+        str(allocation.participant_id): str(allocation.unit_id)
+        for allocation in allocations
+    }[str(unchanged.id)] == str(existing_unit.id)
 
 
 # ─── 2. Basic replace, no gender, no capacity ─────────────────────────

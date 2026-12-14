@@ -36,7 +36,7 @@ const REG_DISPLAY_COLS = [
   { id: 'reg_checkin_at', label: 'checkin.col.checkin_time', field: null, render: (p, fmt) => p.checked_in_at ? fmt(p.checked_in_at) : '—' },
 ];
 
-export default function CheckInPanel({ eventId, userId, participantList, isAdmin, isEventAdmin = false, canCreateColumns, canViewColumns, marksPerm, noteCounts, onOpenNotes }) {
+export default function CheckInPanel({ eventId, eventStartDate, userId, participantList, isAdmin, isEventAdmin = false, canCreateColumns, canViewColumns, marksPerm, noteCounts, onOpenNotes }) {
   // v0.50f-1: mark modal opens for everyone (read is implicit — clicking a
   // mark dot shows what marks mean). Only canAssign is gated by marksPerm.
   // isAdmin bypasses.
@@ -1067,6 +1067,7 @@ export default function CheckInPanel({ eventId, userId, participantList, isAdmin
       <InsightPanel
         participant={insightParticipant}
         eventId={eventId}
+        eventStartDate={eventStartDate}
         marksForPerson={insightParticipant ? getParticipantMarks(insightParticipant.id, 'checkin') : []}
         // isAdmin here means "can tick check-in"; the panel's history and
         // data export are event-admin only on the server.

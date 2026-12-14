@@ -79,6 +79,8 @@
   --alert-burgundy: #800020;             /* v0.55.1: alert/warning family (light) */
   --success-color: #287A3D;
   --success-tint: rgba(40,122,61,0.10);
+  --gender-male-name: #2563EB;
+  --gender-female-name: #B91C1C;
 
   /* v0.70b — semantic tints for the brand-aligned 2-color status system.
      These pair with the Tailwind plugin in tailwind.config.js that exposes
@@ -145,6 +147,8 @@
                                             Pure #800020 is unreadable on #1a2c40. */
   --success-color: #76C893;
   --success-tint: rgba(118,200,147,0.12);
+  --gender-male-name: #60A5FA;
+  --gender-female-name: #F87171;
 
   /* v0.70b — semantic tints, dark-mode values. Gold tint pairs with the
      dark mode --io-accent flip; burgundy tint uses the brighter pink-red

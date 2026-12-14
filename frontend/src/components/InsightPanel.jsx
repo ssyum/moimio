@@ -15,6 +15,9 @@ import MarkDots from './MarkDots';
 import AllocationHistory from './AllocationHistory';
 import GroupCodeTooltip from './GroupCodeTooltip';
 import { typeName, typeItemLabel } from '../utils/groupTypeLabel';
+import { normalizeSearch } from '../services/searchNormalize';
+import { ageOnEventDate } from '../utils/ageOnEventDate';
+import { genderNameColor } from '../utils/genderNameColor';
 
 /**
  * InsightPanel — slide-out (desktop) / bottom sheet (mobile) showing a
@@ -43,7 +46,16 @@ import { typeName, typeItemLabel } from '../utils/groupTypeLabel';
  *                      no-op when missing (e.g. legacy callers).
  *   onClose          — () => void
  */
-export default function InsightPanel({ participant, eventId, marksForPerson = [], isAdmin = false, participants = null, onClose }) {
+export default function InsightPanel({
+  participant,
+  eventId,
+  marksForPerson = [],
+  isAdmin = false,
+  participants = null,
+  eventStartDate = null,
+  genderNameColors = false,
+  onClose,
+}) {
   const { t, lang } = useI18n();
   const { formatDate } = useDateFormat();
   const { showToast, ToastHost } = useToast();
@@ -156,6 +168,19 @@ export default function InsightPanel({ participant, eventId, marksForPerson = []
   }, [participant, onClose]);
 
   if (!participant) return null;
+  const today = new Date();
+  const ageReferenceDate = [
+    today.getFullYear(),
+    String(today.getMonth() + 1).padStart(2, '0'),
+    String(today.getDate()).padStart(2, '0'),
+  ].join('-');
+  const participantAge = ageOnEventDate(
+    participant.date_of_birth,
+    eventStartDate || ageReferenceDate,
+  );
+  const participantNameColor = genderNameColors
+    ? genderNameColor(participant.gender)
+    : undefined;
 
   // v0.58e-1: Derive this participant's allocations from correctly-shaped
   // self-fetched data. Shape: { catId: { unitId: [{participant_id, ...}] } }
@@ -175,6 +200,41 @@ export default function InsightPanel({ participant, eventId, marksForPerson = []
         unitName: (unit && unit.name) || unitId,
         categoryName: (cat && typeName(cat, t)) || '—',
       });
+    }
+  }
+
+  const duplicateOrganisationGroups = {};
+  const organisationField = customFieldDefs.find(def => (
+    normalizeSearch(def.label || '') === normalizeSearch('Gemeinde / Organisation')
+  ));
+  if (organisationField && Array.isArray(participants)) {
+    const participantsById = new Map(participants.map(p => [String(p.id), p]));
+    for (const unitsMap of Object.values(allAllocations || {})) {
+      for (const members of Object.values(unitsMap || {})) {
+        if (!Array.isArray(members)) continue;
+        const byOrganisation = new Map();
+        for (const member of members) {
+          const participantId = String(
+            typeof member === 'object' ? member.participant_id : member,
+          );
+          const groupParticipant = participantsById.get(participantId);
+          const value = groupParticipant?.custom_fields?.[String(organisationField.id)];
+          if (value === undefined || value === null || !String(value).trim()) continue;
+          const normalized = normalizeSearch(String(value));
+          if (!normalized) continue;
+          if (!byOrganisation.has(normalized)) byOrganisation.set(normalized, []);
+          byOrganisation.get(normalized).push({ participantId, value: String(value).trim() });
+        }
+        for (const duplicateMembers of byOrganisation.values()) {
+          if (duplicateMembers.length < 2) continue;
+          for (const duplicate of duplicateMembers) {
+            duplicateOrganisationGroups[duplicate.participantId] = {
+              value: duplicate.value,
+              count: duplicateMembers.length,
+            };
+          }
+        }
+      }
     }
   }
 
@@ -236,7 +296,7 @@ export default function InsightPanel({ participant, eventId, marksForPerson = []
           className="flex items-center justify-between px-5 py-3 shrink-0"
           style={{ borderBottom: '1px solid var(--card-border)' }}>
           <div className="min-w-0 flex items-center gap-2">
-            <h2 className="font-heading font-bold text-base truncate" style={{ color: 'var(--text-primary)' }}>
+            <h2 className="font-heading font-bold text-base truncate" style={{ color: participantNameColor || 'var(--text-primary)' }}>
               {participant.first_name} {participant.last_name}
             </h2>
             {marksForPerson.length > 0 && (
@@ -318,6 +378,11 @@ export default function InsightPanel({ participant, eventId, marksForPerson = []
             {participant.date_of_birth && (
               <Row label={t('people.col.dob')}>
                 {formatDate(participant.date_of_birth)}
+                {participantAge !== null && (
+                  <span className="ml-1" style={{ color: 'var(--text-muted)' }}>
+                    ({participantAge})
+                  </span>
+                )}
               </Row>
             )}
             {participant.created_at && (
@@ -406,7 +471,22 @@ export default function InsightPanel({ participant, eventId, marksForPerson = []
                 const val = participant.custom_fields?.[def.id];
                 if (val === undefined || val === null || val === '') return null;
                 // v1.0.7: an info text's value is its "applies" mark.
-                return <Row key={def.id} label={def.label}>{def.field_type === 'info' ? t('field.info.applies') : String(val)}</Row>;
+                return (
+                  <div key={def.id}>
+                    <Row label={def.label}>{def.field_type === 'info' ? t('field.info.applies') : String(val)}</Row>
+                    {organisationField?.id === def.id && duplicateOrganisationGroups[String(participant.id)] && (
+                      <p
+                        className="ml-[6.75rem] mt-1 text-[10px] font-medium"
+                        style={{ color: 'var(--alert-burgundy)' }}
+                      >
+                        {t('insight.organisation_duplicate', {
+                          count: duplicateOrganisationGroups[String(participant.id)].count,
+                          value: duplicateOrganisationGroups[String(participant.id)].value,
+                        })}
+                      </p>
+                    )}
+                  </div>
+                );
               })}
             </section>
           )}

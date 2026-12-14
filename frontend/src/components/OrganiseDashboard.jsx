@@ -21,7 +21,7 @@ const HAS_FINE_POINTER = typeof window !== 'undefined'
   && typeof window.matchMedia === 'function'
   && window.matchMedia('(hover: hover) and (pointer: fine)').matches;
 
-export default function OrganiseDashboard({ eventId, eventName, participantList, noteCounts, isAdmin, staffPerms, onDataChange }) {
+export default function OrganiseDashboard({ eventId, eventName, eventStartDate, participantList, noteCounts, isAdmin, staffPerms, onDataChange }) {
   const [categories, setCategories] = useState([]);
   const [selectedCatId, setSelectedCatId] = useState(null);
   // v1.0.4e: null, or { active, requestBack } published by AllocationBoard
@@ -342,6 +342,7 @@ export default function OrganiseDashboard({ eventId, eventName, participantList,
         <AllocationBoard
           eventId={eventId}
           eventName={eventName}
+          eventStartDate={eventStartDate}
           category={selectedCat}
           allCategories={categories}
           onSelectCategory={setSelectedCatId}

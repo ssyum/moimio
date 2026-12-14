@@ -108,16 +108,20 @@ Output
 
 import uuid
 from collections import defaultdict
+from datetime import date
 
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy.orm import selectinload
 
+from app.models.custom_field import CustomFieldDefinition
 from app.models.participant import Participant, RegistrationStatus
 from app.models.allocation_unit import AllocationUnit
 from app.models.allocation_category import AllocationCategory
 from app.models.allocation import Allocation
 from app.models.allocation_category_exclusion import AllocationCategoryExclusion
 from app.models.allocation_event import AllocationEventSource, AllocationEventType
+from app.models.event import Event
 from app.models.mark import MarkAssignment
 from app.services.allocation_events_service import record_allocation_event
 from app.services.webhook_service import queue_event
@@ -161,6 +165,262 @@ DEFAULT_ENGINE_SETTINGS = {
     # placements alone. Default ON; togglable per category.
     "equalise_after_allocation": True,
 }
+
+
+def _age_gender_cohorts(
+    participants,
+    event_start_date: date | None,
+) -> list[list[Participant]]:
+    reference = event_start_date or date.today()
+
+    def age(participant: Participant) -> int:
+        return reference.year - participant.date_of_birth.year - (
+            (reference.month, reference.day)
+            < (participant.date_of_birth.month, participant.date_of_birth.day)
+        )
+
+    cohorts = []
+    for gender in ("male", "female"):
+        ordered = sorted(
+            (p for p in participants if p.gender and p.gender.lower() == gender),
+            key=lambda p: (
+                age(p),
+                p.created_at,
+                str(p.id),
+            ),
+        )
+        cohorts.extend(
+            ordered[index:index + 5]
+            for index in range(0, len(ordered), 5)
+        )
+    return cohorts
+
+
+async def run_teamer_age_groups(
+    db: AsyncSession,
+    event_id: uuid.UUID,
+    category_id: uuid.UUID,
+) -> dict:
+    """Propose capacity-five cohorts for non-teamers, grouped by gender and age."""
+    run_id = str(uuid.uuid4())
+    category_result = await db.execute(
+        select(AllocationCategory).where(
+            AllocationCategory.id == category_id,
+            AllocationCategory.event_id == event_id,
+        )
+    )
+    category = category_result.scalar_one_or_none()
+    if category is None:
+        return {"error_key": "errors.allocation.group_type_not_found"}
+
+    definitions_result = await db.execute(
+        select(CustomFieldDefinition).where(
+            CustomFieldDefinition.event_id == event_id,
+            CustomFieldDefinition.label.ilike("teamer"),
+        )
+    )
+    teamer_definitions = list(definitions_result.scalars().all())
+    if len(teamer_definitions) != 1 or teamer_definitions[0].field_type != "boolean":
+        return {"error_key": "errors.allocation.teamer_field_required"}
+    teamer_field_id = str(teamer_definitions[0].id)
+
+    event = await db.get(Event, event_id)
+    if event is None:
+        return {"error_key": "errors.event.not_found"}
+    event_date = event.start_date or date.today()
+
+    engine_settings = (category.settings or {}).get("engine", {})
+    eligible_statuses = [RegistrationStatus.CONFIRMED, RegistrationStatus.PAID]
+    if engine_settings.get("include_pending_in_allocation", True):
+        eligible_statuses.append(RegistrationStatus.PENDING)
+
+    participants_result = await db.execute(
+        select(Participant)
+        .options(selectinload(Participant.custom_field_values))
+        .where(
+            Participant.event_id == event_id,
+            Participant.registration_status.in_(eligible_statuses),
+            Participant.deleted_at.is_(None),
+        )
+        .order_by(Participant.created_at, Participant.id)
+    )
+    participants = list(participants_result.scalars().all())
+
+    exclusions_result = await db.execute(
+        select(AllocationCategoryExclusion.participant_id).where(
+            AllocationCategoryExclusion.allocation_category_id == category_id
+        )
+    )
+    excluded_ids = {str(pid) for pid in exclusions_result.scalars().all()}
+    candidates = []
+    for participant in participants:
+        if (
+            str(participant.id) in excluded_ids
+            or (participant.gender or "").lower() not in {"male", "female"}
+            or participant.date_of_birth is None
+        ):
+            continue
+        age = event_date.year - participant.date_of_birth.year - (
+            (event_date.month, event_date.day)
+            < (participant.date_of_birth.month, participant.date_of_birth.day)
+        )
+        if age < 0:
+            continue
+        answers = {
+            str(value.field_id): value.value
+            for value in participant.custom_field_values
+        }
+        teamer_answer = (answers.get(teamer_field_id) or "").strip().lower()
+        if teamer_answer in {"false", "0", "no"}:
+            candidates.append(participant)
+
+    units_result = await db.execute(
+        select(AllocationUnit)
+        .where(AllocationUnit.category_id == category_id)
+        .order_by(AllocationUnit.sort_order, AllocationUnit.created_at, AllocationUnit.id)
+    )
+    units = list(units_result.scalars().all())
+    if not units:
+        return {"error_key": "errors.allocation.no_units"}
+
+    allocation_result = await db.execute(
+        select(Allocation, AllocationUnit)
+        .join(AllocationUnit, Allocation.unit_id == AllocationUnit.id)
+        .where(
+            Allocation.event_id == event_id,
+            AllocationUnit.category_id == category_id,
+        )
+    )
+    current_allocations = allocation_result.all()
+    candidates_in_kept_units = {
+        str(allocation.participant_id)
+        for allocation, unit in current_allocations
+        if unit.is_kept
+    }
+    candidates = [
+        participant for participant in candidates
+        if str(participant.id) not in candidates_in_kept_units
+    ]
+    replace_ids = {str(participant.id) for participant in candidates}
+
+    mark_ids = {
+        unit.mark_restriction
+        for unit in units
+        if unit.mark_restriction is not None
+    }
+    mark_holders: dict[str, set[str]] = defaultdict(set)
+    if mark_ids:
+        mark_result = await db.execute(
+            select(MarkAssignment).where(
+                MarkAssignment.event_id == event_id,
+                MarkAssignment.mark_id.in_(mark_ids),
+            )
+        )
+        for assignment in mark_result.scalars().all():
+            mark_holders[str(assignment.mark_id)].add(
+                str(assignment.participant_id)
+            )
+
+    proposed = {str(unit.id): [] for unit in units}
+    for allocation, unit in current_allocations:
+        participant_id = str(allocation.participant_id)
+        if participant_id not in replace_ids:
+            proposed[str(unit.id)].append(participant_id)
+
+    occupied_by_non_candidates = {
+        str(unit.id): any(
+            str(allocation.participant_id) not in replace_ids
+            for allocation, allocated_unit in current_allocations
+            if allocated_unit.id == unit.id
+        )
+        for unit in units
+    }
+    available_units = [
+        unit for unit in units
+        if unit.capacity == 5
+        and not unit.is_kept
+        and not occupied_by_non_candidates[str(unit.id)]
+    ]
+
+    placement_reasons = {}
+    unplaced_reasons = {}
+    placed = 0
+    cohorts = _age_gender_cohorts(candidates, event_date)
+    for cohort in cohorts:
+        cohort_gender = cohort[0].gender.lower()
+        cohort_ids = [str(participant.id) for participant in cohort]
+        selected_unit = next(
+            (
+                unit for unit in available_units
+                if (
+                    not unit.gender_restriction
+                    or unit.gender_restriction.lower() == cohort_gender
+                )
+                and (
+                    unit.mark_restriction is None
+                    or all(
+                        participant_id
+                        in mark_holders.get(str(unit.mark_restriction), set())
+                        for participant_id in cohort_ids
+                    )
+                )
+            ),
+            None,
+        )
+        if selected_unit is None:
+            unplaced_reasons.update({
+                participant_id: {"reason": "no_capacity_remaining"}
+                for participant_id in cohort_ids
+            })
+            continue
+
+        available_units.remove(selected_unit)
+        proposed[str(selected_unit.id)] = cohort_ids
+        ages = [
+            event_date.year - participant.date_of_birth.year - (
+                (event_date.month, event_date.day)
+                < (participant.date_of_birth.month, participant.date_of_birth.day)
+            )
+            for participant in cohort
+        ]
+        for participant_id in cohort_ids:
+            placement_reasons[participant_id] = {
+                "reason": "teamer_age_group",
+                "gender": cohort_gender,
+                "age_min": min(ages),
+                "age_max": max(ages),
+            }
+        placed += len(cohort)
+
+    unplaced = [
+        str(participant.id)
+        for participant in candidates
+        if str(participant.id) not in placement_reasons
+    ]
+    return {
+        "proposed": proposed,
+        "unplaced": unplaced,
+        "stats": {
+            "total": len(candidates),
+            "placed": placed,
+            "unplaced": len(unplaced),
+            "clusters_total": len(cohorts),
+            "clusters_kept_whole": 0,
+            "clusters_split": 0,
+            "mark_clusters": 0,
+            "mode": "teamer_age_groups",
+            "already_allocated": 0,
+            "excluded": len(excluded_ids),
+            "gender_unknown_placements": 0,
+            "gender_unknown_placement_ids": [],
+        },
+        "placement_reasons": placement_reasons,
+        "unplaced_reasons": unplaced_reasons,
+        "replace_participant_ids": [
+            str(participant.id) for participant in candidates
+        ],
+        "run_id": run_id,
+    }
 
 
 async def run_engine(
@@ -1569,8 +1829,9 @@ async def clear_category_allocations(
     source: str = AllocationEventSource.CLEAR_CATEGORY,
     skip_kept: bool = False,
     action_id: uuid.UUID | None = None,
+    participant_ids: set[str] | None = None,
 ) -> int:
-    """Delete all allocations in a category. Returns count deleted.
+    """Delete category allocations, optionally limited to participant IDs.
 
     v1.0.4j: every unassign row written here shares one `action_id`.
     `commit_proposal` passes its own so the clear and the fill read as
@@ -1601,18 +1862,23 @@ async def clear_category_allocations(
     category_name = cat.name if cat else "[deleted category]"
 
     # Load allocations + their unit (for unit_name snapshot) in one query.
+    conditions = [
+        AllocationUnit.category_id == category_id,
+        Allocation.event_id == event_id,
+    ]
+    if participant_ids is not None:
+        conditions.append(
+            Allocation.participant_id.in_(
+                [uuid.UUID(participant_id) for participant_id in participant_ids]
+            )
+        )
+    if skip_kept:
+        conditions.append(AllocationUnit.is_kept.is_(False))
+
     result = await db.execute(
         select(Allocation, AllocationUnit)
         .join(AllocationUnit, Allocation.unit_id == AllocationUnit.id)
-        .where(
-            AllocationUnit.category_id == category_id,
-            Allocation.event_id == event_id,
-            # v1.0.1e: the engine-commit path passes skip_kept=True so kept
-            # ("keep as-is") units are left frozen — their allocations are not
-            # cleared. Manual clear-all (default skip_kept=False) still wipes
-            # everything: the lock governs re-allocate, not an explicit wipe.
-            *([AllocationUnit.is_kept.is_(False)] if skip_kept else []),
-        )
+        .where(*conditions)
     )
     rows = result.all()
     count = len(rows)
@@ -1645,8 +1911,12 @@ async def commit_proposal(
     actor_user_id: uuid.UUID | None = None,
     placement_reasons: dict[str, dict] | None = None,
     engine_run_id: str | None = None,
+    replace_participant_ids: set[str] | None = None,
 ) -> dict:
-    """Clear category and write the proposed allocation. Returns counts.
+    """Clear selected category allocations and write the proposal.
+
+    When ``replace_participant_ids`` is provided, both clearing and
+    assignments are limited to that participant subset. Returns counts.
 
     v0.60a: both the clearing pass and the writing pass emit
     AllocationEvent rows with source=engine_commit. Unit and category
@@ -1704,6 +1974,7 @@ async def commit_proposal(
         source=AllocationEventSource.ENGINE_COMMIT,
         skip_kept=True,
         action_id=action_id,
+        participant_ids=replace_participant_ids,
     )
 
     reasons = placement_reasons or {}
@@ -1727,6 +1998,11 @@ async def commit_proposal(
             continue
         unit_name = unit.name if unit else "[unknown unit]"
         for pid_str in participant_ids:
+            if (
+                replace_participant_ids is not None
+                and pid_str not in replace_participant_ids
+            ):
+                continue
             pid = uuid.UUID(pid_str)
             # v1.0.4j: a written placement overrides the exclusion. Lift
             # it before the assign row so the history reads in order.

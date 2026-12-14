@@ -5,6 +5,7 @@ import {
   unplacedReasoningLine,
 } from '../services/placementReason';
 import { useI18n } from '../hooks/useI18n';
+import { genderNameColor } from '../utils/genderNameColor';
 
 /**
  * ReviewSurface — in-place "Was / Will be" allocation review.
@@ -162,6 +163,7 @@ export default function ReviewSurface({
         reasoning={reasoning}
         variant={variant}
         pending={p.registration_status === 'pending'}
+        nameColor={genderNameColor(p.gender)}
         t={t}
       />
     );
@@ -358,7 +360,7 @@ export default function ReviewSurface({
                               title={p.registration_status === 'pending' ? t('organise.pending_pill.tooltip') : undefined}
                               style={{
                                 background: 'var(--neutral-tint)',
-                                color: 'var(--text-muted)',
+                                color: genderNameColor(p.gender) || 'var(--text-muted)',
                                 textDecoration: leaving ? 'line-through' : undefined,
                                 opacity: leaving ? 0.65 : (p.registration_status === 'pending' ? 0.7 : 1),
                                 fontStyle: p.registration_status === 'pending' ? 'italic' : undefined,

@@ -13,7 +13,12 @@ from app.models.user import User
 from app.models.allocation_category import AllocationCategory
 from app.api.deps import get_current_user, ensure_event_writable, require_event_admin_dep
 from app.services.permissions import get_event_permissions, has_write
-from app.services.engine_service import run_engine, commit_proposal, clear_category_allocations
+from app.services.engine_service import (
+    run_engine,
+    run_teamer_age_groups,
+    commit_proposal,
+    clear_category_allocations,
+)
 from app.services.allocation_service import (
     create_category, list_categories, update_category, delete_category, get_category,
     create_unit, list_units, get_unit, delete_unit, update_unit,
@@ -347,6 +352,7 @@ class CommitPayload(BaseModel):
     # commit simply writes meta=None, matching pre-v0.60c behaviour.
     placement_reasons: dict | None = None  # { participant_id: {reason: str, ...} }
     engine_run_id: str | None = None       # correlation uuid from run_engine
+    replace_participant_ids: list[uuid.UUID] | None = None
 
 
 @router.post("/allocation-categories/{category_id}/suggest")
@@ -364,6 +370,12 @@ async def api_suggest_allocation(
       - replace  (default) — reallocates everyone from scratch
       - top_up   — keeps existing allocations, only places unallocated participants
     """
+    if mode == "teamer_age_groups":
+        result = await run_teamer_age_groups(db, event_id, category_id)
+        if "error_key" in result:
+            raise HTTPException(status_code=400, detail={"key": result["error_key"]})
+        await _publish_organise_change(event_id, "engine_ran")
+        return result
     if mode not in ("replace", "top_up"):
         raise HTTPException(status_code=400, detail={"key": "errors.allocation.invalid_mode"})
     result = await run_engine(db, event_id, category_id, mode=mode)
@@ -410,6 +422,11 @@ async def api_commit_proposal(
         actor_user_id=current_user.id,
         placement_reasons=data.placement_reasons,
         engine_run_id=data.engine_run_id,
+        replace_participant_ids=(
+            {str(participant_id) for participant_id in data.replace_participant_ids}
+            if data.replace_participant_ids is not None
+            else None
+        ),
     )
     await _publish_organise_change(event_id, "proposal_committed")
     return result

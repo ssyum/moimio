@@ -30,6 +30,11 @@ import {
   registrationAgeTier,
 } from '../utils/daysSinceRegistration';
 import { ageOnEventDate } from '../utils/ageOnEventDate';
+import {
+  EMPTY_COLUMN_FILTER_VALUE,
+  filterParticipantsByColumns,
+  getColumnFilterValue,
+} from '../utils/participantColumnFilters';
 
 // Built-in columns with optional field name for data-detection
 const BUILTIN_COLUMNS = [
@@ -100,7 +105,6 @@ const EDITABLE_FIELDS = {
                    inputType: 'text',     labelKey: 'people.col.church_organisation', readField: 'church_organisation' },
 };
 const ALL_STATUSES = ['pending', 'confirmed', 'paid', 'cancelled'];
-
 export default function PeopleTable({ eventId, eventTimezone, eventStartDate, userId, participantList, noteCounts, isAdmin, canDelete, marksPerm, onDataChange, onOpenNotes, onDelete, initialStatusFilter = '' }) {
   // v0.50f-1: mark modal opens for everyone (read is implicit). The modal
   // itself renders in view-only mode when canAssign is false. isAdmin
@@ -120,6 +124,10 @@ export default function PeopleTable({ eventId, eventTimezone, eventStartDate, us
   const _seed = ['pending', 'confirmed', 'cancelled'].includes(initialStatusFilter)
     ? initialStatusFilter : '';
   const [statusFilter, setStatusFilter] = useState(_seed);
+  const [columnFilters, setColumnFilters] = useState({});
+  const [columnFilterMenu, setColumnFilterMenu] = useState(null);
+  const [columnFilterSearch, setColumnFilterSearch] = useState('');
+  const columnFilterMenuRef = useRef(null);
   const [counterToday, setCounterToday] = useState(() => new Date());
   useEffect(() => {
     const timer = setInterval(() => {
@@ -619,6 +627,12 @@ export default function PeopleTable({ eventId, eventTimezone, eventStartDate, us
       });
     }
     if (statusFilter) list = list.filter(p => p.registration_status === statusFilter);
+    list = filterParticipantsByColumns(list, columnFilters, {
+      eventStartDate,
+      eventTimezone,
+      counterToday,
+      noteCounts,
+    });
     list.sort((a, b) => {
       // v0.70d-2d-2 (P1): when no status filter is active ("Alle"),
       // push cancelled rows to the end of the default-ordered list.
@@ -676,9 +690,38 @@ export default function PeopleTable({ eventId, eventTimezone, eventStartDate, us
     });
     return list;
   }, [
-    participantList, search, statusFilter, sortCol, sortDir, markDefs,
-    markAssignments, eventTimezone, counterToday, customFieldDefs, eventStartDate,
+    participantList, search, statusFilter, columnFilters, sortCol, sortDir, markDefs,
+    markAssignments, eventTimezone, counterToday, customFieldDefs, eventStartDate, noteCounts,
   ]);
+
+  const openColumnFilter = (event, column) => {
+    const rect = event.currentTarget.getBoundingClientRect();
+    const width = 260;
+    setColumnFilterMenu({
+      columnId: column.id,
+      left: Math.max(8, Math.min(rect.right - width, window.innerWidth - width - 8)),
+      top: Math.min(rect.bottom + 4, Math.max(8, window.innerHeight - 340)),
+    });
+    setColumnFilterSearch('');
+  };
+
+  useEffect(() => {
+    if (!columnFilterMenu) return undefined;
+    const closeOnOutsideClick = (event) => {
+      if (!columnFilterMenuRef.current?.contains(event.target)) {
+        setColumnFilterMenu(null);
+      }
+    };
+    const closeOnEscape = (event) => {
+      if (event.key === 'Escape') setColumnFilterMenu(null);
+    };
+    document.addEventListener('mousedown', closeOnOutsideClick);
+    document.addEventListener('keydown', closeOnEscape);
+    return () => {
+      document.removeEventListener('mousedown', closeOnOutsideClick);
+      document.removeEventListener('keydown', closeOnEscape);
+    };
+  }, [columnFilterMenu]);
 
   const startEdit = async (p, field) => {
     if (!isAdmin) return;
@@ -835,7 +878,16 @@ export default function PeopleTable({ eventId, eventTimezone, eventStartDate, us
 
   const toggleCol = (colId) => {
     const next = new Set(visibleCols);
-    if (next.has(colId)) next.delete(colId); else next.add(colId);
+    if (next.has(colId)) {
+      next.delete(colId);
+      setColumnFilters(current => {
+        const filters = { ...current };
+        delete filters[colId];
+        return filters;
+      });
+    } else {
+      next.add(colId);
+    }
     setVisibleCols(next);
     if (colsStorageKey) {
       try { localStorage.setItem(colsStorageKey, JSON.stringify([...next])); } catch {}
@@ -1543,6 +1595,92 @@ export default function PeopleTable({ eventId, eventTimezone, eventStartDate, us
         );
       })()}
 
+      {columnFilterMenu && (() => {
+        const column = activeColumns.find(col => col.id === columnFilterMenu.columnId);
+        if (!column) return null;
+        const values = [...new Set(participantList.map(participant => String(
+          getColumnFilterValue(participant, column, {
+            eventStartDate,
+            eventTimezone,
+            counterToday,
+            noteCounts,
+          }),
+        )))].sort((a, b) => a.localeCompare(b, undefined, { numeric: true, sensitivity: 'base' }));
+        const visibleValues = values.filter(value => (
+          value === EMPTY_COLUMN_FILTER_VALUE
+            ? t('people.filter.empty').toLocaleLowerCase().includes(columnFilterSearch.toLocaleLowerCase())
+            : value.toLocaleLowerCase().includes(columnFilterSearch.toLocaleLowerCase())
+        ));
+        const hasFilter = Object.prototype.hasOwnProperty.call(columnFilters, column.id);
+        const selected = new Set(
+          (hasFilter ? columnFilters[column.id] : values).map(String),
+        );
+        return (
+          <div
+            ref={columnFilterMenuRef}
+            className="fixed z-50 w-[260px] rounded-card p-3 card-surface-solid"
+            style={{
+              top: columnFilterMenu.top,
+              left: columnFilterMenu.left,
+              border: '1px solid var(--card-border)',
+              boxShadow: '0 12px 32px rgba(0,0,0,0.25)',
+            }}
+          >
+            <div className="flex items-center justify-between gap-2 mb-2">
+              <span className="text-xs font-semibold">{t('people.filter.title', { column: colLabel(column) })}</span>
+              <button
+                type="button"
+                className="text-xs text-accent"
+                onClick={() => setColumnFilters(current => {
+                  const next = { ...current };
+                  delete next[column.id];
+                  return next;
+                })}
+              >{t('people.filter.clear')}</button>
+            </div>
+            <input
+              autoFocus
+              type="search"
+              value={columnFilterSearch}
+              onChange={event => setColumnFilterSearch(event.target.value)}
+              placeholder={t('people.filter.search')}
+              className="w-full px-2 py-1.5 mb-2 rounded text-xs"
+              style={{ background: 'var(--input-bg)', border: '1px solid var(--card-border)' }}
+            />
+            <div className="max-h-56 overflow-y-auto space-y-1">
+              {visibleValues.map(value => (
+                <label key={value} className="flex items-center gap-2 text-xs py-0.5">
+                  <input
+                    type="checkbox"
+                    checked={selected.has(value)}
+                    onChange={() => setColumnFilters(current => {
+                      const hasCurrentFilter = Object.prototype.hasOwnProperty.call(current, column.id);
+                      const next = new Set(
+                        (hasCurrentFilter ? current[column.id] : values).map(String),
+                      );
+                      if (next.has(value)) next.delete(value);
+                      else next.add(value);
+                      if (values.every(option => next.has(option))) {
+                        const filters = { ...current };
+                        delete filters[column.id];
+                        return filters;
+                      }
+                      return { ...current, [column.id]: [...next] };
+                    })}
+                  />
+                  <span className="truncate">
+                    {value === EMPTY_COLUMN_FILTER_VALUE ? t('people.filter.empty') : value}
+                  </span>
+                </label>
+              ))}
+              {visibleValues.length === 0 && (
+                <p className="text-xs text-muted py-2">{t('people.filter.no_values')}</p>
+              )}
+            </div>
+          </div>
+        );
+      })()}
+
       {/* Table */}
       {filtered.length === 0 ? (
         <div className="p-5">
@@ -1599,6 +1737,19 @@ export default function PeopleTable({ eventId, eventTimezone, eventStartDate, us
                       <span className="mr-1 text-[10px]" style={{ color: 'var(--text-subtle)', opacity: 0.5 }}>⠿</span>
                     )}
                     {colLabel(col)}{!['notes'].includes(col.id) && sortArrow(col.id)}
+                    <button
+                      type="button"
+                      aria-label={t('people.filter.open', { column: colLabel(col) })}
+                      onClick={event => {
+                        event.stopPropagation();
+                        openColumnFilter(event, col);
+                      }}
+                      className="ml-1 inline-flex px-1 rounded hover:bg-black/10"
+                      style={{
+                        color: columnFilters[col.id]?.length ? 'var(--io-accent)' : 'var(--text-subtle)',
+                        opacity: columnFilters[col.id]?.length ? 1 : 0.6,
+                      }}
+                    >▼</button>
                   </th>
                 ))}
                 {isAdmin && <th className="px-4 py-2 text-right font-semibold">{t('common.actions')}</th>}

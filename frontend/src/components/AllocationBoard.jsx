@@ -6,6 +6,7 @@ import NotesModal from './NotesModal';
 import MarkDots from './MarkDots';
 import MarkAssignModal from './MarkAssignModal';
 import InsightPanel from './InsightPanel';
+import { genderNameColor } from '../utils/genderNameColor';
 import ReviewSurface from './ReviewSurface';
 import CategoryHintsStrip from './CategoryHintsStrip';
 import ExcludedBlock from './ExcludedBlock';
@@ -34,7 +35,7 @@ const HAS_FINE_POINTER = typeof window !== 'undefined'
   && typeof window.matchMedia === 'function'
   && window.matchMedia('(hover: hover) and (pointer: fine)').matches;
 
-export default function AllocationBoard({ eventId, eventName, category, allCategories, onSelectCategory, participantList, noteCounts, isAdmin, marksPerm, onDataChange, isOverview, includeNotes, openSettings, onSettingsOpened, triggerSuggestMode, onSuggestTriggered, onProposalStateChange }) {
+export default function AllocationBoard({ eventId, eventName, eventStartDate, category, allCategories, onSelectCategory, participantList, noteCounts, isAdmin, marksPerm, onDataChange, isOverview, includeNotes, openSettings, onSettingsOpened, triggerSuggestMode, onSuggestTriggered, onProposalStateChange }) {
   // v0.50f-1: mark modal opens for everyone on desktop. Only canAssign is
   // gated by marksPerm. Mobile still suppresses the onManage handler for
   // ergonomics (small hitboxes + finger gestures conflict with drag).
@@ -605,6 +606,7 @@ export default function AllocationBoard({ eventId, eventName, category, allCateg
       await catApi.commit(eventId, category.id, proposal.proposed, {
         placementReasons: proposal.placement_reasons,
         engineRunId: proposal.run_id,
+        replaceParticipantIds: proposal.replace_participant_ids,
       });
       setProposal(null);
       await loadAll();
@@ -1879,6 +1881,15 @@ export default function AllocationBoard({ eventId, eventName, category, allCateg
                     {t('engine.mode.top_up.hint')}
                   </p>
                 </button>
+                <button onClick={() => handleSuggest('teamer_age_groups')}
+                  className="w-full text-left px-3 py-2.5 rounded-card transition-colors mb-1 hover:bg-black/5 dark:hover:bg-white/10">
+                  <p className="text-sm font-semibold" style={{ color: 'var(--text-primary)' }}>
+                    {t('engine.mode.teamer_age_groups')}
+                  </p>
+                  <p className="text-[10px] mt-0.5" style={{ color: 'var(--text-subtle)' }}>
+                    {t('engine.mode.teamer_age_groups.hint')}
+                  </p>
+                </button>
                 <button onClick={() => handleSuggest('replace')}
                   className="w-full text-left px-3 py-2.5 rounded-card transition-colors"
                   style={{ background: 'rgba(128,0,32,0.05)' }}
@@ -2342,7 +2353,9 @@ export default function AllocationBoard({ eventId, eventName, category, allCateg
                   }}>
                   <div className="min-w-0 flex-1">
                     <div className="font-medium truncate flex items-center gap-0.5">
-                      {p.first_name} {p.last_name}
+                      <span style={{ color: genderNameColor(p.gender) }}>
+                        {p.first_name} {p.last_name}
+                      </span>
                       <MarkDots marksForParticipant={pMarks} compact
                         onManage={!isMobileView ? () => setMarkModal(p) : undefined} />
                       {/* v0.73b Q1: pending pill — quiet grey badge so the
@@ -2665,9 +2678,11 @@ export default function AllocationBoard({ eventId, eventName, category, allCateg
                             <span className="truncate flex items-center gap-0.5">
                               <span
                                 title={mParticipant?.registration_status === 'pending' ? t('organise.pending_pill.tooltip') : undefined}
-                                style={mParticipant?.registration_status === 'pending'
-                                  ? { fontStyle: 'italic', color: 'var(--text-muted)' }
-                                  : undefined}>
+                                style={{
+                                  color: genderNameColor(mParticipant?.gender)
+                                    || (mParticipant?.registration_status === 'pending' ? 'var(--text-muted)' : undefined),
+                                  fontStyle: mParticipant?.registration_status === 'pending' ? 'italic' : undefined,
+                                }}>
                                 {m.participant_name}
                               </span>
                               <MarkDots marksForParticipant={mMarks} compact
@@ -2934,9 +2949,11 @@ export default function AllocationBoard({ eventId, eventName, category, allCateg
       <InsightPanel
         participant={insightParticipant}
         eventId={eventId}
+        eventStartDate={eventStartDate}
         marksForPerson={insightParticipant ? getParticipantMarks(insightParticipant.id, 'organise') : []}
         isAdmin={isAdmin}
         participants={activeParticipants}
+        genderNameColors
         onClose={() => setInsightParticipant(null)}
       />
 

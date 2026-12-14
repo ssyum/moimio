@@ -301,7 +301,7 @@ export const allocationCategories = {
   // backend can write it into each assign event's meta JSONB. Callers
   // with only `proposed` continue to work — the extras default to
   // null server-side and meta stays None.
-  commit: (eventId, catId, proposed, { placementReasons, engineRunId } = {}) => request(
+  commit: (eventId, catId, proposed, { placementReasons, engineRunId, replaceParticipantIds } = {}) => request(
     `/events/${eventId}/allocation-categories/${catId}/commit`,
     {
       method: 'POST',
@@ -309,6 +309,7 @@ export const allocationCategories = {
         proposed,
         placement_reasons: placementReasons ?? null,
         engine_run_id: engineRunId ?? null,
+        replace_participant_ids: replaceParticipantIds ?? null,
       }),
     },
   ),

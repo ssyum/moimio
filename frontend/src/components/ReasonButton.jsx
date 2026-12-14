@@ -51,6 +51,7 @@ export default function ReasonButton({
   reasoning,
   variant = 'placed',
   pending = false,
+  nameColor,
   t,
 }) {
   const [open, setOpen] = useState(false);
@@ -162,7 +163,7 @@ export default function ReasonButton({
         className={`text-xs px-2 py-0.5 rounded-full transition-opacity ${
           hasReasoning ? 'cursor-help hover:opacity-80' : 'cursor-default'
         }`}
-        style={{ ...chipStyle, ...pendingStyle }}
+        style={{ ...chipStyle, ...pendingStyle, ...(nameColor ? { color: nameColor } : {}) }}
         title={pending && t ? t('organise.pending_pill.tooltip') : undefined}
       >
         {label}
@@ -181,7 +182,7 @@ export default function ReasonButton({
           }}
         >
           <p className="font-semibold text-sm mb-1"
-             style={{ color: 'var(--text-primary)' }}>
+             style={{ color: nameColor || 'var(--text-primary)' }}>
             {label}
           </p>
           <p className="text-xs whitespace-pre-line" style={{ color: 'var(--text-muted)' }}>
@@ -211,7 +212,7 @@ export default function ReasonButton({
               <p
                 id={titleId}
                 className="font-semibold text-base"
-                style={{ color: 'var(--text-primary)' }}
+                style={{ color: nameColor || 'var(--text-primary)' }}
               >
                 {label}
               </p>

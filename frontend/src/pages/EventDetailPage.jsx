@@ -932,7 +932,7 @@ export default function EventDetailPage() {
           <PreferencesPanel eventId={eventId} isAdmin={isAdmin} />
         </div>
       )}
-      {section === 'board' && <div className="pb-32 md:pb-10"><OrganiseDashboard eventId={eventId} eventName={event?.name} participantList={participantList} noteCounts={noteCounts} isAdmin={isAdmin} staffPerms={staffPerms} onDataChange={loadData} /></div>}
+      {section === 'board' && <div className="pb-32 md:pb-10"><OrganiseDashboard eventId={eventId} eventName={event?.name} eventStartDate={event?.start_date || null} participantList={participantList} noteCounts={noteCounts} isAdmin={isAdmin} staffPerms={staffPerms} onDataChange={loadData} /></div>}
 
       {/* ─── REPORTS (placeholder — v50c-1) ─── */}
       {section === 'reports' && (
@@ -964,6 +964,7 @@ export default function EventDetailPage() {
           return (
             <CheckInPanel
               eventId={eventId}
+              eventStartDate={event?.start_date || null}
               participantList={participantList}
               isAdmin={canWrite('checkin')}
               isEventAdmin={isAdmin}
